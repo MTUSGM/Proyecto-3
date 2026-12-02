@@ -7,6 +7,7 @@ const CENTER = WIDTH / 2;
 const STEPS = 840;
 const HZ = 60;
 const TRACE_INTERVAL = 7;
+const SETTLE_TICKS = 2 * HZ;
 const ATTRIBUTES = [
   ['jump', 'Impulso de salto', 'Velocidad inicial al saltar desde un apoyo.', 1.6, 6.5, 1.6],
   ['drive', 'Empuje lateral', 'Aceleración al acercarse a la torre.', 0.08, 0.65, 0.08],
@@ -44,15 +45,14 @@ function createArena(settings, seed, goal) {
     });
     Body.setMass(body, 0.3);
     Body.setInertia(body, Infinity);
-    return { body, side, stacked: i === 0, lastJump: -60, boostAvailable: false, stable: 0 };
+    return { body, side, startX: x, stacked: i === 0, lastJump: -60, boostAvailable: false, stable: 0 };
   });
   const bodies = units.map(unit => unit.body);
   Composite.add(engine.world, [...terrain, ...bodies]);
   let tick = 0;
-  let peak = 1;
+  let height = 1;
   let supportHeight = 1;
-  let firstGoal = null;
-  let totalHeight = 0;
+  let settlingError = 0;
 
   function move(body, desiredX, strength, maxVelocity) {
     const delta = desiredX - body.position.x;
@@ -70,6 +70,13 @@ function createArena(settings, seed, goal) {
     for (const climber of units) {
       if (climber.stacked) continue;
       const { body, side } = climber;
+      if (height >= goal) {
+        // Make room for the tower to settle without sending more squares up.
+        const waitX = CENTER + side * Math.max(SIZE * 4, Math.abs(climber.startX - CENTER));
+        move(body, waitX, settings.drive, 4.1);
+        climber.boostAvailable = false;
+        continue;
+      }
       const { x, y } = body.position;
       const above = y < target.y - SIZE - 0.7;
       const edge = CENTER + side * (SIZE + 0.4);
@@ -120,16 +127,17 @@ function createArena(settings, seed, goal) {
         if (unit.stable >= 10) unit.stacked = true;
       }
     }
-    // Require two consecutive observations before recording the top height.
-    const confirmed = Math.min(current, supportHeight);
+    // Require two consecutive observations to count a new supported level.
+    height = Math.min(current, supportHeight);
     supportHeight = current;
-    peak = Math.max(peak, confirmed);
-    totalHeight += confirmed;
-    if (firstGoal === null && confirmed >= goal) firstGoal = tick;
+    if (tick > STEPS - SETTLE_TICKS) settlingError += Math.abs(height - goal);
   }
 
   function result() {
-    return { peak, firstGoal, reward: peak * 3 + totalHeight / STEPS + (firstGoal === null ? 0 : 10 + 4 * (1 - firstGoal / STEPS)) };
+    const error = height - goal;
+    // Final distance takes priority. The last two seconds break ties in training.
+    const reward = -Math.abs(error) - settlingError / (2 * COUNT * SETTLE_TICKS);
+    return { height, error, reward };
   }
 
   return {

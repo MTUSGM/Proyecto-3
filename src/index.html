@@ -17,7 +17,7 @@
       <div>
         <p class="kicker">APRENDIZAJE POR REFUERZO</p>
         <h1>Contraltura<span>.</span></h1>
-        <p>Elige qué entrenar en cada equipo y pon a prueba cómo se apilan 20 cuadrados para alcanzar la meta.</p>
+        <p>Entrena a los equipos para que sus torres terminen lo más cerca posible de la altura objetivo.</p>
       </div>
       <div class="settings">
         <label for="goal">Altura objetivo</label>
@@ -30,12 +30,12 @@
         <article class="arena cyan">
           <header><div><span class="team-dot"></span><h2>Equipo A</h2></div><span data-round>20 cuadrados</span></header>
           <canvas width="880" height="692" data-canvas="0" role="img" aria-label="Arena del equipo A"></canvas>
-          <footer><div><span>ALTURA MÁXIMA</span><strong data-peak="0">—</strong></div><div><span>TIEMPO A LA META</span><strong data-time="0">—</strong></div></footer>
+          <footer><div><span>ALTURA ACTUAL</span><strong data-height="0">—</strong></div><div><span>DIFERENCIA CON LA META</span><strong data-error="0">—</strong></div></footer>
         </article>
         <article class="arena orange">
           <header><div><span class="team-dot"></span><h2>Equipo B</h2></div><span data-round>20 cuadrados</span></header>
           <canvas width="880" height="692" data-canvas="1" role="img" aria-label="Arena del equipo B"></canvas>
-          <footer><div><span>ALTURA MÁXIMA</span><strong data-peak="1">—</strong></div><div><span>TIEMPO A LA META</span><strong data-time="1">—</strong></div></footer>
+          <footer><div><span>ALTURA ACTUAL</span><strong data-height="1">—</strong></div><div><span>DIFERENCIA CON LA META</span><strong data-error="1">—</strong></div></footer>
         </article>
       </section>
       <aside class="values-panel" aria-labelledby="values-title">
@@ -66,7 +66,7 @@
     </section>
     <details>
       <summary>Cómo se evalúan los intentos</summary>
-      <p>Durante el entrenamiento se muestra un escenario de cada intento. La recompensa media de dos escenarios considera la altura, la estabilidad de la pila y el tiempo para llegar a la meta. La prueba final usa una tercera distribución inicial, igual para ambos equipos.</p>
+      <p>Durante el entrenamiento se muestra un escenario de cada intento. La recompensa de cada escenario mide la distancia entre la altura final de la pila y la meta. Quedarse un bloque por debajo vale lo mismo que pasarse por uno. En el entrenamiento, mantenerse cerca durante los últimos dos segundos ayuda a desempatar. La prueba final usa una tercera distribución inicial, igual para ambos equipos.</p>
     </details>
   </main>
   <script id="matter">/* MATTER */</script>

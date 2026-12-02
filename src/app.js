@@ -20,8 +20,8 @@
 
   const canvases = [...document.querySelectorAll('canvas')].map(canvas => canvas.getContext('2d'));
   const metric = selector => [...document.querySelectorAll(selector)];
-  const heights = metric('[data-peak]');
-  const times = metric('[data-time]');
+  const heights = metric('[data-height]');
+  const errors = metric('[data-error]');
   const roundLabels = metric('[data-round]');
 
   function draw(ctx, squares, goal, color) {
@@ -85,8 +85,8 @@
 
   function renderFrame(team, goal, squares, score) {
     draw(canvases[team], squares, goal, colors[team]);
-    heights[team].textContent = format(score.peak);
-    times[team].textContent = score.firstGoal === null ? '—' : format(score.firstGoal / HZ) + ' s';
+    heights[team].textContent = format(score.height);
+    errors[team].textContent = deltaNumber.format(score.error);
   }
 
   function resetView() {
@@ -95,7 +95,7 @@
     const goal = goalValue();
     canvases.forEach((ctx, team) => draw(ctx, createArena(BASE, SEED, goal).frame(), goal, colors[team]));
     heights.forEach(node => { node.textContent = '—'; });
-    times.forEach(node => { node.textContent = '—'; });
+    errors.forEach(node => { node.textContent = '—'; });
     showValues([BASE, BASE], 'Valores iniciales');
   }
 
@@ -200,15 +200,16 @@
         return;
       }
       const [a, b] = scores;
+      const distanceA = Math.abs(a.error);
+      const distanceB = Math.abs(b.error);
       if (baseline) {
         status.textContent = 'Intento inicial finalizado.';
-      } else if (a.firstGoal !== b.firstGoal && (a.firstGoal !== null || b.firstGoal !== null)) {
-        const winner = (a.firstGoal ?? Infinity) < (b.firstGoal ?? Infinity) ? 0 : 1;
-        status.textContent = 'El equipo ' + teams[winner] + ' llegó primero a la meta.';
-      } else if (a.firstGoal !== null || a.peak === b.peak) {
-        status.textContent = 'Empate.';
+      } else if (distanceA === distanceB) {
+        status.textContent = distanceA === 0 ? 'Empate. Ambos equipos alcanzaron la altura exacta.' :
+          'Empate. Ambos equipos quedaron a la misma distancia de la meta.';
       } else {
-        status.textContent = 'El equipo ' + (a.peak > b.peak ? 'A' : 'B') + ' formó la pila más alta.';
+        const winner = distanceA < distanceB ? 0 : 1;
+        status.textContent = 'El equipo ' + teams[winner] + ' terminó más cerca de la meta.';
       }
     }
     animation = requestAnimationFrame(frame);
