@@ -5,6 +5,8 @@
   const status = select('status');
   const number = new Intl.NumberFormat('es', { maximumFractionDigits: 2 });
   const format = value => number.format(value);
+  const attributeNumber = new Intl.NumberFormat('es', { maximumFractionDigits: 4 });
+  const deltaNumber = new Intl.NumberFormat('es', { maximumFractionDigits: 4, signDisplay: 'exceptZero' });
   const SEED = 10493;
   const ROUNDS = 22;
   const TRAINING_SPEED = 6;
@@ -94,13 +96,13 @@
     canvases.forEach((ctx, team) => draw(ctx, createArena(BASE, SEED, goal).frame(), goal, colors[team]));
     heights.forEach(node => { node.textContent = '—'; });
     times.forEach(node => { node.textContent = '—'; });
+    showValues([BASE, BASE], 'Valores iniciales');
   }
 
   function invalidate() {
     learned = null;
     inputs.replay.disabled = true;
     inputs.baseline.disabled = true;
-    select('results').hidden = true;
     status.textContent = 'Listo para entrenar.';
     resetView();
   }
@@ -145,23 +147,34 @@
     inputs.goal.disabled = worker !== null;
   }
 
-  function showValues(profiles) {
+  function showValues(values, label, previousValues) {
+    select('values-phase').textContent = label;
     const rows = ATTRIBUTES.map(([key, title], index) => {
       const row = document.createElement('tr');
-      const values = [title, format(BASE[key]), ...profiles.map(({ best }, team) => {
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = title;
+      row.append(heading);
+      values.forEach((profile, team) => {
+        const cell = document.createElement('td');
+        const detail = document.createElement('small');
         const trained = selection.has(index) === (team === 0);
-        return format(best[key]) + (trained ? '' : ' (fijo)');
-      })];
-      for (const [column, value] of values.entries()) {
-        const cell = document.createElement(column === 0 ? 'th' : 'td');
-        if (column === 0) cell.scope = 'row';
-        cell.textContent = value;
+        const value = profile[key];
+        const formatted = attributeNumber.format(value);
+        const previous = previousValues?.[team][key] ?? value;
+        cell.className = team === 0 ? 'cyan' : 'orange';
+        if (!trained) detail.textContent = 'Fijo';
+        else if (formatted !== attributeNumber.format(previous)) {
+          const difference = (Math.round(value * 10000) - Math.round(previous * 10000)) / 10000;
+          detail.textContent = deltaNumber.format(difference);
+          detail.className = 'value-changed';
+        }
+        cell.append(formatted, detail);
         row.append(cell);
-      }
+      });
       return row;
     });
     select('values').replaceChildren(...rows);
-    select('results').hidden = false;
   }
 
   function play(profiles, baseline = false) {
@@ -171,6 +184,7 @@
     const summaries = () => arenas.map(arena => arena.result());
     let tick = 0;
     let start;
+    showValues(profiles, baseline ? 'Valores iniciales' : 'Valores de la prueba final');
     status.textContent = baseline ? 'Reproduciendo el intento inicial.' : 'Reproduciendo el intento tras entrenar.';
     function frame(now) {
       start ??= now;
@@ -207,7 +221,7 @@
       `\n self.onmessage = ({ data: { groups, goal, seed, rounds } }) => {
         const trainers = groups.map(indices => train(indices, goal, seed, rounds));
         for (let run = 0; run <= rounds; run += 1) {
-          postMessage({ run, traces: trainers.map(trainer => trainer.next().value) });
+          postMessage({ run, trials: trainers.map(trainer => trainer.next().value) });
         }
         postMessage({ profiles: trainers.map(trainer => trainer.next().value) });
       };`;
@@ -233,6 +247,7 @@
     let attempt;
     let startedAt;
     let profiles;
+    let previousValues;
 
     function finish() {
       cancelAnimationFrame(animation);
@@ -254,7 +269,6 @@
           learned = profiles.map(({ best }) => best);
           inputs.replay.disabled = false;
           inputs.baseline.disabled = false;
-          showValues(profiles);
           play(learned);
           return;
         }
@@ -262,12 +276,15 @@
         const label = attempt.run === 0 ? 'Valores iniciales' : 'Entrenamiento · ' + attempt.run + '/' + ROUNDS;
         status.textContent = label;
         roundLabels.forEach(node => { node.textContent = label; });
+        const values = attempt.trials.map(trial => trial.values);
+        showValues(values, label, previousValues);
+        previousValues = values;
       }
 
       const ticks = (now - startedAt) * HZ * TRAINING_SPEED / 1000;
-      attempt.traces.forEach((trace, team) => {
-        const index = ticks >= STEPS ? trace.length - 1 : Math.floor(ticks / TRACE_INTERVAL);
-        const { squares, score } = trace[index];
+      attempt.trials.forEach(({ frames }, team) => {
+        const index = ticks >= STEPS ? frames.length - 1 : Math.floor(ticks / TRACE_INTERVAL);
+        const { squares, score } = frames[index];
         renderFrame(team, goal, squares, score);
       });
       if (ticks >= STEPS) {
@@ -279,6 +296,7 @@
 
     worker.onerror = () => {
       finish();
+      showValues([BASE, BASE], 'Valores iniciales');
       status.textContent = 'El entrenamiento se interrumpió. Puedes volver a iniciarlo.';
     };
     worker.onmessage = ({ data }) => {

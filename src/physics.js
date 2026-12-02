@@ -164,7 +164,7 @@ function* train(indices, goal, seed, rounds) {
   let best = { ...BASE };
   const initial = evaluate(best);
   let bestReward = initial.reward;
-  yield initial.frames;
+  yield { frames: initial.frames, values: best };
   for (let run = 1; run <= rounds; run += 1) {
     const candidate = { ...best };
     const global = run % 5 === 0 || run < 5;
@@ -180,7 +180,7 @@ function* train(indices, goal, seed, rounds) {
       best = candidate;
       bestReward = reward;
     }
-    yield frames;
+    yield { frames, values: candidate };
   }
   return { best };
 }
