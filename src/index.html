@@ -49,6 +49,14 @@
       </aside>
     </div>
 
+    <section class="config" id="history" hidden>
+      <h2>Progreso del entrenamiento</h2>
+      <p>Cada punto indica la distancia media a la meta en los dos escenarios de entrenamiento. La línea marca la menor distancia lograda hasta ese intento. Cero es la meta.</p>
+      <div class="charts">
+        <figure class="cyan"><figcaption>Equipo A</figcaption><svg data-chart viewBox="0 0 360 144" role="img"></svg></figure>
+        <figure class="orange"><figcaption>Equipo B</figcaption><svg data-chart viewBox="0 0 360 144" role="img"></svg></figure>
+      </div>
+    </section>
     <section class="config" aria-labelledby="attr-title">
       <div class="config-heading">
         <div><h2 id="attr-title">Atributos entrenables</h2>
@@ -59,10 +67,20 @@
       <div class="actions">
         <button id="train" class="primary" type="button">Entrenar equipos</button>
         <button id="replay" type="button" disabled>Repetir animación</button>
+        <button id="test" type="button" disabled>Poner a prueba</button>
         <button id="baseline" type="button" disabled>Ver intento inicial</button>
       </div>
       <progress id="progress" aria-label="Progreso del entrenamiento" value="0" hidden></progress>
       <p id="status" role="status">Listo para entrenar.</p>
+    </section>
+    <section class="config" id="evaluation" hidden>
+      <h2>Prueba en cinco escenarios nuevos</h2>
+      <p>Ambos equipos parten de las mismas posiciones en cada escenario. Gana el que termine más cerca de la meta.</p>
+      <table aria-label="Distancia final a la meta en bloques">
+        <thead><tr><th>Escenario</th><th>Error A</th><th>Error B</th><th>Ganador</th></tr></thead>
+        <tbody id="test-rows"></tbody>
+      </table>
+      <p id="test-summary" role="status"></p>
     </section>
     <details>
       <summary>Cómo se evalúan los intentos</summary>

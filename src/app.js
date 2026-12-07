@@ -14,6 +14,9 @@
   const teams = ['A', 'B'];
   const colors = ['#64ded2', '#ffad72'];
   const attributes = select('attributes');
+  const history = [];
+  const charts = [...document.querySelectorAll('[data-chart]')];
+  const testButton = select('test');
   let worker = null;
   let animation = 0;
   let learned = null;
@@ -101,6 +104,10 @@
 
   function invalidate() {
     learned = null;
+    history.length = 0;
+    select('history').hidden = true;
+    select('evaluation').hidden = true;
+    testButton.disabled = true;
     inputs.replay.disabled = true;
     inputs.baseline.disabled = true;
     status.textContent = 'Listo para entrenar.';
@@ -145,6 +152,9 @@
     select('count-b').textContent = 'B ' + (ATTRIBUTES.length - selection.size) + '/3';
     inputs.train.disabled = worker !== null || selection.size !== 3 || !inputs.goal.validity.valid;
     inputs.goal.disabled = worker !== null;
+    testButton.disabled = !learned || worker !== null;
+    inputs.replay.disabled = testButton.disabled;
+    inputs.baseline.disabled = testButton.disabled;
   }
 
   function showValues(values, label, previousValues) {
@@ -215,26 +225,121 @@
     animation = requestAnimationFrame(frame);
   }
 
-  function startTraining() {
-    invalidate();
-    const goal = goalValue();
-    const workerCode = ['matter', 'physics'].map(id => select(id).textContent).join('\n') +
-      `\n self.onmessage = ({ data: { groups, goal, seed, rounds } }) => {
-        const trainers = groups.map(indices => train(indices, goal, seed, rounds));
-        for (let run = 0; run <= rounds; run += 1) {
-          postMessage({ run, trials: trainers.map(trainer => trainer.next().value) });
-        }
-        postMessage({ profiles: trainers.map(trainer => trainer.next().value) });
-      };`;
-    const url = URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' }));
+  function plotAttempt(trials) {
+    history.push(trials.map(trial => trial.meanError));
+    const ceiling = Math.max(2, 2 * Math.ceil(Math.max(...history.flat()) / 2));
+    const x = i => 28 + 314 * i / (ROUNDS - 1);
+    const y = value => 108 - 94 * value / ceiling;
+    charts.forEach((svg, team) => {
+      svg.replaceChildren();
+      function add(tag, attrs, label) {
+        const node = document.createElementNS(svg.namespaceURI, tag);
+        for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+        if (label !== undefined) node.textContent = label;
+        svg.append(node);
+        return node;
+      }
+      for (const tick of [0, ceiling / 2, ceiling]) {
+        add('line', { x1: 28, x2: 342, y1: y(tick), y2: y(tick), stroke: '#344652' });
+        add('text', { x: 21, y: y(tick) + 4, 'text-anchor': 'end' }, format(tick));
+      }
+      for (const run of [1, 11, ROUNDS]) {
+        add('text', { x: x(run - 1), y: 126, 'text-anchor': 'middle' }, run);
+      }
+      add('text', { x: 185, y: 141, 'text-anchor': 'middle' }, 'Intento');
+      let best = Infinity;
+      const line = history.map((pair, i) => {
+        best = Math.min(best, pair[team]);
+        return i === 0 ? 'M' + x(i) + ' ' + y(best) : 'H' + x(i) + 'V' + y(best);
+      });
+      add('path', { d: line.join(' '), fill: 'none', stroke: 'currentColor', 'stroke-width': 2 });
+      history.forEach((pair, i) => {
+        const dot = add('circle', { cx: x(i), cy: y(pair[team]), r: 3, fill: 'currentColor' });
+        const title = document.createElementNS(svg.namespaceURI, 'title');
+        title.textContent = 'Intento ' + (i + 1) + ' · error ' + format(pair[team]);
+        dot.append(title);
+      });
+      svg.setAttribute('aria-label', 'Equipo ' + teams[team] + ', intento ' + history.length +
+        ', error medio ' + format(history.at(-1)[team]) + ', mejor ' + format(best));
+    });
+    select('history').hidden = false;
+  }
+
+  function startWorker(handler) {
+    const code = ['matter', 'physics'].map(id => select(id).textContent).join('\n') +
+      '\nself.onmessage = ' + handler.toString();
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     try {
       worker = new Worker(url);
+      return true;
     } catch {
-      status.textContent = 'El navegador no pudo iniciar el entrenamiento.';
-      return;
+      status.textContent = 'El navegador no pudo iniciar la simulación.';
+      return false;
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  function testTeams() {
+    if (!learned || worker) return;
+    if (!startWorker(({ data: { profiles, goal, seed } }) => {
+      // Fixed, disjoint from the two training seeds and the replay seed.
+      for (const offset of [1013, 2027, 3041, 4051, 5059]) {
+        const errors = profiles.map(profile => Math.abs(episode(profile, seed ^ offset, goal).error));
+        postMessage(errors);
+      }
+    })) return;
+    updateControls();
+    const panel = select('evaluation');
+    const rows = select('test-rows');
+    const summary = select('test-summary');
+    rows.replaceChildren();
+    summary.textContent = 'Evaluando los cinco escenarios…';
+    panel.hidden = false;
+    panel.scrollIntoView({ block: 'nearest' });
+    const totals = [0, 0];
+    const wins = [0, 0];
+    let ties = 0;
+    function finishTest() {
+      worker.terminate();
+      worker = null;
+      updateControls();
+    }
+    worker.onerror = () => {
+      finishTest();
+      summary.textContent = 'La prueba se interrumpió. Puedes volver a iniciarla.';
+    };
+    worker.onmessage = ({ data: errors }) => {
+      errors.forEach((error, team) => { totals[team] += error; });
+      const [a, b] = errors;
+      let winner = 'Empate';
+      if (a === b) ties++;
+      else {
+        const team = a < b ? 0 : 1;
+        wins[team]++;
+        winner = 'Equipo ' + teams[team];
+      }
+      const row = rows.insertRow();
+      [rows.rows.length, format(a), format(b), winner].forEach(value => { row.insertCell().textContent = value; });
+      if (rows.rows.length === 5) {
+        finishTest();
+        summary.textContent = 'Error medio en bloques: A ' + format(totals[0] / 5) + ' · B ' + format(totals[1] / 5) +
+          '. Victorias: A ' + wins[0] + ' · B ' + wins[1] + '. Empates: ' + ties + '.';
+      }
+    };
+    worker.postMessage({ profiles: learned, goal: goalValue(), seed: SEED });
+  }
+
+  function startTraining() {
+    invalidate();
+    const goal = goalValue();
+    if (!startWorker(({ data: { groups, goal, seed, rounds } }) => {
+      const trainers = groups.map(indices => train(indices, goal, seed, rounds));
+      for (let run = 0; run <= rounds; run += 1) {
+        postMessage({ run, trials: trainers.map(trainer => trainer.next().value) });
+      }
+      postMessage({ profiles: trainers.map(trainer => trainer.next().value) });
+    })) return;
     updateControls();
     progress.hidden = false;
     progress.max = ROUNDS;
@@ -268,8 +373,7 @@
           if (!profiles) return;
           finish();
           learned = profiles.map(({ best }) => best);
-          inputs.replay.disabled = false;
-          inputs.baseline.disabled = false;
+          updateControls();
           play(learned);
           return;
         }
@@ -289,6 +393,7 @@
         renderFrame(team, goal, squares, score);
       });
       if (ticks >= STEPS) {
+        if (attempt.run > 0) plotAttempt(attempt.trials);
         progress.value = attempt.run;
         attempt = null;
       }
@@ -309,6 +414,7 @@
   }
 
   inputs.goal.addEventListener('input', () => { invalidate(); updateControls(); });
+  testButton.addEventListener('click', testTeams);
   inputs.train.addEventListener('click', startTraining);
   inputs.replay.addEventListener('click', () => play(learned));
   inputs.baseline.addEventListener('click', () => play([BASE, BASE], true));

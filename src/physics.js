@@ -167,12 +167,12 @@ function* train(indices, goal, seed, rounds) {
     const frames = [];
     const shown = episode(parameters, scenarios[0], goal, frames);
     const other = episode(parameters, scenarios[1], goal);
-    return { frames, reward: (shown.reward + other.reward) / 2 };
+    return { frames, reward: (shown.reward + other.reward) / 2, meanError: (Math.abs(shown.error) + Math.abs(other.error)) / 2 };
   }
   let best = { ...BASE };
   const initial = evaluate(best);
   let bestReward = initial.reward;
-  yield { frames: initial.frames, values: best };
+  yield { frames: initial.frames, meanError: initial.meanError, values: best };
   for (let run = 1; run <= rounds; run += 1) {
     const candidate = { ...best };
     const global = run % 5 === 0 || run < 5;
@@ -183,12 +183,12 @@ function* train(indices, goal, seed, rounds) {
         best[key] + (evolve() * 2 - 1) * (max - min) * radius;
       candidate[key] = clamp(value, min, max);
     }
-    const { frames, reward } = evaluate(candidate);
+    const { frames, reward, meanError } = evaluate(candidate);
     if (reward > bestReward) {
       best = candidate;
       bestReward = reward;
     }
-    yield { frames, values: candidate };
+    yield { frames, meanError, values: candidate };
   }
   return { best };
 }
