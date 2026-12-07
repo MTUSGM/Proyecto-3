@@ -112,7 +112,66 @@
     showValues([BASE, BASE], 'Valores iniciales');
   }
 
+  const limits = 'El entrenamiento probó 22 combinaciones en dos pistas libres para una sola meta. Los obstáculos son nuevos para ambos equipos. Al variar tres atributos a la vez, esta prueba no permite aislar el efecto de cada uno.';
+  const presets = [
+    { goal: 4, a: [3, 4, 5], expected: 'A', why: 'El frenado y la estabilidad podrían ayudar a mantener una torre baja.' },
+    { goal: 7, a: [3, 4, 5], expected: 'B', why: 'El salto y el agarre podrían facilitar la subida a los niveles superiores.' },
+    { goal: 10, a: [0, 2, 4], expected: 'A', why: 'Combinar salto, agarre y estabilidad podría ayudar a sostener una torre alta.' },
+  ];
+  function matchingPreset() {
+    return presets.find(p => p.goal === goalValue() && p.a.length === selection.size && p.a.every(i => selection.has(i)));
+  }
+  for (const preset of presets) {
+    const card = document.createElement('article');
+    const title = document.createElement('h3');
+    title.textContent = 'Meta de ' + preset.goal + ' bloques';
+    card.append(title);
+    teams.forEach((team, index) => {
+      const line = document.createElement('p');
+      const names = ATTRIBUTES.filter((_, i) => preset.a.includes(i) === (index === 0)).map(attr => attr[1]);
+      line.textContent = 'Equipo ' + team + ' · ' + names.join(', ');
+      card.append(line);
+    });
+    const prediction = document.createElement('p');
+    prediction.textContent = 'Predicción: equipo ' + preset.expected + '. ' + preset.why;
+    const load = document.createElement('button');
+    load.textContent = 'Cargar meta ' + preset.goal;
+    load.addEventListener('click', () => {
+      inputs.goal.value = preset.goal;
+      selection.clear();
+      preset.a.forEach(i => selection.add(i));
+      invalidate();
+      updateControls();
+      status.textContent = 'Prueba cargada. Predicción: equipo ' + preset.expected + '.';
+    });
+    card.append(prediction, load);
+    select('presets').append(card);
+  }
+
+  function showComparison(rows, goal) {
+    select('comparison-method').textContent = 'Ambos equipos entrenaron para la meta ' + goal +
+      '. Conservamos sus parámetros y repetimos la pista libre con las mismas posiciones iniciales en cada meta. La tabla muestra el error absoluto en bloques. Un error menor que el inicial cuenta como mejora.';
+    const body = select('comparison-rows');
+    body.replaceChildren();
+    const improved = [0, 0];
+    for (const { goal, initial, trained } of rows) {
+      const row = body.insertRow();
+      row.insertCell().textContent = goal;
+      row.insertCell().textContent = initial;
+      trained.forEach((value, team) => {
+        if (value < initial) improved[team]++;
+        const change = value === initial ? 'igual' : value < initial ? 'mejora' : 'empeora';
+        row.insertCell().textContent = value + ' · ' + change;
+      });
+    }
+    select('comparison-total').textContent = 'Metas con mejora: equipo A, ' + improved[0] + ' de ' + rows.length +
+      '. Equipo B, ' + improved[1] + ' de ' + rows.length + '.';
+    select('comparison').hidden = false;
+  }
+
   function invalidate() {
+    select('comparison').hidden = true;
+    select('reason').hidden = true;
     cancelAnimationFrame(testAnimation);
     testAnimation = 0;
     learned = null;
@@ -164,6 +223,7 @@
     select('count-b').textContent = 'B ' + (ATTRIBUTES.length - selection.size) + '/3';
     inputs.train.disabled = worker !== null || selection.size !== 3 || !inputs.goal.validity.valid;
     inputs.goal.disabled = worker !== null;
+    select('presets').querySelectorAll('button').forEach(button => { button.disabled = worker !== null; });
     testButton.disabled = !learned || worker !== null;
     inputs.replay.disabled = testButton.disabled;
     inputs.baseline.disabled = testButton.disabled;
@@ -204,6 +264,8 @@
     const goal = goalValue();
     const arenas = profiles.map(profile => createArena(profile, SEED, goal));
     const summaries = () => arenas.map(arena => arena.result());
+    const peaks = [1, 1];
+    select('reason').hidden = true;
     let tick = 0;
     let start;
     showValues(profiles, baseline ? 'Valores iniciales' : 'Valores de la prueba final');
@@ -212,7 +274,10 @@
       start ??= now;
       const targetTick = Math.min(STEPS, Math.floor((now - start) * HZ / 1000));
       while (tick < targetTick) {
-        for (const arena of arenas) arena.step();
+        arenas.forEach((arena, team) => {
+          arena.step();
+          peaks[team] = Math.max(peaks[team], arena.result().height);
+        });
         tick += 1;
       }
       const scores = summaries();
@@ -233,6 +298,16 @@
         const winner = distanceA < distanceB ? 0 : 1;
         status.textContent = 'El equipo ' + teams[winner] + ' terminó más cerca de la meta.';
       }
+      const reason = select('reason');
+      const details = scores.map((score, team) => 'Equipo ' + teams[team] + ': altura máxima ' + peaks[team] +
+        ', altura final ' + score.height + ', distancia a la meta ' + Math.abs(score.error) + '.');
+      const preset = matchingPreset();
+      if (preset && !baseline) {
+        const outcome = distanceA === distanceB ? 'hubo empate' : 'ganó el equipo ' + teams[Number(distanceB < distanceA)];
+        details.push('Se esperaba al equipo ' + preset.expected + ' y ' + outcome + '.');
+      }
+      reason.textContent = details.join(' ') + ' ' + limits;
+      reason.hidden = false;
     }
     animation = requestAnimationFrame(frame);
   }
@@ -303,6 +378,7 @@
     const summary = select('test-summary');
     rows.replaceChildren();
     summary.textContent = 'Evaluando los cinco escenarios…';
+    select('test-limit').textContent = limits;
     panel.hidden = false;
     panel.scrollIntoView({ block: 'nearest' });
     const totals = [0, 0];
@@ -358,7 +434,7 @@
         testButton.disabled = false;
         summary.textContent = 'Error medio en bloques: A ' + format(totals[0] / scenario) +
           ' · B ' + format(totals[1] / scenario) + '. Victorias: A ' + wins[0] +
-          ' · B ' + wins[1] + '. Empates: ' + ties + '.';
+          ' · B ' + wins[1] + '. Empates: ' + ties + '. ' + (totals[0] === totals[1] ? 'Ambos quedaron a la misma distancia media.' : 'En promedio, el equipo ' + teams[Number(totals[1] < totals[0])] + ' terminó más cerca de la meta.');
       }
       testAnimation = requestAnimationFrame(frame);
     }
@@ -373,7 +449,8 @@
       for (let run = 0; run <= rounds; run += 1) {
         postMessage({ run, trials: trainers.map(trainer => trainer.next().value) });
       }
-      postMessage({ profiles: trainers.map(trainer => trainer.next().value) });
+      const profiles = trainers.map(trainer => trainer.next().value.best);
+      postMessage({ profiles, comparison: compareGoals(profiles, goal, seed) });
     })) return;
     updateControls();
     progress.hidden = false;
@@ -388,6 +465,7 @@
     let attempt;
     let startedAt;
     let profiles;
+    let comparison;
     let previousValues;
 
     function finish() {
@@ -407,7 +485,8 @@
         if (!attempt) {
           if (!profiles) return;
           finish();
-          learned = profiles.map(({ best }) => best);
+          learned = profiles;
+          showComparison(comparison, goal);
           updateControls();
           play(learned);
           return;
@@ -441,8 +520,10 @@
       status.textContent = 'El entrenamiento se interrumpió. Puedes volver a iniciarlo.';
     };
     worker.onmessage = ({ data }) => {
-      if (data.profiles) profiles = data.profiles;
-      else queue.push(data);
+      if (data.profiles) {
+        profiles = data.profiles;
+        comparison = data.comparison;
+      } else queue.push(data);
       if (!animation) animation = requestAnimationFrame(showTraining);
     };
     worker.postMessage({ groups, goal, seed: SEED, rounds: ROUNDS });

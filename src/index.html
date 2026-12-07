@@ -64,6 +64,11 @@
         <div class="allocation" aria-live="polite"><span class="tag cyan" id="count-a"></span><span class="tag orange" id="count-b"></span></div>
       </div>
       <div class="attributes" id="attributes"></div>
+      <details>
+        <summary>Pruebas guardadas y predicciones</summary>
+        <p>Carga una prueba para asignar sus atributos y su meta. La predicción corresponde a la prueba final en pista libre.</p>
+        <div id="presets" class="presets"></div>
+      </details>
       <div class="actions">
         <button id="train" class="primary" type="button">Entrenar equipos</button>
         <button id="replay" type="button" disabled>Repetir animación</button>
@@ -72,6 +77,16 @@
       </div>
       <progress id="progress" aria-label="Progreso del entrenamiento" value="0" hidden></progress>
       <p id="status" role="status">Listo para entrenar.</p>
+      <p id="reason" hidden></p>
+    </section>
+    <section class="config" id="comparison" hidden>
+      <h2>¿En cuántas metas ayuda el entrenamiento?</h2>
+      <p id="comparison-method"></p>
+      <table aria-label="Distancia final a cada meta, en bloques">
+        <thead><tr><th>Meta</th><th>Inicial</th><th>Equipo A</th><th>Equipo B</th></tr></thead>
+        <tbody id="comparison-rows"></tbody>
+      </table>
+      <p id="comparison-total"></p>
     </section>
     <section class="config" id="evaluation" hidden>
       <h2>Prueba en cinco escenarios nuevos</h2>
@@ -92,6 +107,7 @@
         <tbody id="test-rows"></tbody>
       </table>
       <p id="test-summary" role="status"></p>
+      <p id="test-limit"></p>
     </section>
     <details>
       <summary>Cómo se evalúan los intentos</summary>

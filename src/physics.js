@@ -218,3 +218,12 @@ function* train(indices, goal, seed, rounds) {
   }
   return { best };
 }
+
+function compareGoals(profiles, trainingGoal, seed) {
+  const goals = [...new Set([4, 7, 10, trainingGoal])].sort((a, b) => a - b);
+  return goals.map(goal => ({
+    goal,
+    initial: Math.abs(episode(BASE, seed, goal).error),
+    trained: profiles.map(profile => Math.abs(episode(profile, seed, goal).error)),
+  }));
+}

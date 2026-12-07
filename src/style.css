@@ -96,3 +96,8 @@ th { color: var(--muted); }
 .charts svg { display: block; width: 100%; }
 .charts text { fill: var(--muted); font: 11px ui-monospace, monospace; }
 @media (max-width: 600px) { .charts { grid-template-columns: 1fr; } }
+
+.presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-top: 12px; }
+.presets article { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.presets h3 { margin: 0; font-size: 16px; }
+.presets button { margin-top: 10px; }
