@@ -27,7 +27,20 @@ function rng(seed) {
   };
 }
 
-function createArena(settings, seed, goal) {
+// Coordinates are measured from the left wall and above the arena floor.
+function ledge(left, width, height, clearance = 0) {
+  return { left, width, height, clearance };
+}
+
+const TEST_ARENAS = [
+  { name: 'Pista libre', seedOffset: 1013, obstacles: [] },
+  { name: 'Vallas gemelas', seedOffset: 2027, obstacles: [ledge(128, 10, 10), ledge(302, 10, 10)] },
+  { name: 'Escalera izquierda', seedOffset: 3041, obstacles: [ledge(92, 24, 8), ledge(116, 24, 16), ledge(140, 24, 24)] },
+  { name: 'Meseta derecha', seedOffset: 4051, obstacles: [ledge(275, 67, 17), ledge(342, 24, 8)] },
+  { name: 'Túneles bajos', seedOffset: 5059, obstacles: [ledge(90, 70, 10, 22), ledge(280, 70, 10, 22)] },
+];
+
+function createArena(settings, seed, goal, obstacles = []) {
   const { Engine, Bodies, Body, Composite, Query } = Matter;
   const random = rng(seed);
   const engine = Engine.create({ positionIterations: 7, velocityIterations: 5 });
@@ -37,10 +50,18 @@ function createArena(settings, seed, goal) {
     Bodies.rectangle(-10, FLOOR / 2, 20, FLOOR * 2, { isStatic: true }),
     Bodies.rectangle(WIDTH + 10, FLOOR / 2, 20, FLOOR * 2, { isStatic: true }),
   ];
+  const barriers = obstacles.map(({ left, width, height, clearance }) =>
+    Bodies.rectangle(left + width / 2, FLOOR - clearance - height / 2, width, height, { isStatic: true }));
   const units = Array.from({ length: COUNT }, (_, i) => {
     const side = i % 2 ? 1 : -1;
     const x = i === 0 ? CENTER - 2 : CENTER + side * (31 + Math.floor((i - 1) / 2) * 17 + random() * 2);
-    const body = Bodies.rectangle(x, FLOOR - SIZE / 2 - 0.5, SIZE, SIZE, {
+    let surface = FLOOR;
+    for (const { left, width, height, clearance } of obstacles) {
+      if (clearance < SIZE && x + SIZE / 2 > left && x - SIZE / 2 < left + width) {
+        surface = Math.min(surface, FLOOR - clearance - height);
+      }
+    }
+    const body = Bodies.rectangle(x, surface - SIZE / 2 - 0.5, SIZE, SIZE, {
       friction: 0.22, frictionAir: 0.077, restitution: 0.025,
     });
     Body.setMass(body, 0.3);
@@ -48,7 +69,8 @@ function createArena(settings, seed, goal) {
     return { body, side, startX: x, stacked: i === 0, lastJump: -60, boostAvailable: false, stable: 0 };
   });
   const bodies = units.map(unit => unit.body);
-  Composite.add(engine.world, [...terrain, ...bodies]);
+  const footholds = [...bodies, ...barriers];
+  Composite.add(engine.world, [...terrain, ...bodies, ...barriers]);
   let tick = 0;
   let height = 1;
   let supportHeight = 1;
@@ -84,13 +106,17 @@ function createArena(settings, seed, goal) {
       move(body, landing ? target.x : edge, settings.drive, 4.1);
       const foot = { x, y: y + SIZE / 2 + 1.8 };
       const grounded = body.velocity.y >= -0.05 && body.velocity.y < 0.75 &&
-        (foot.y >= FLOOR || Query.point(bodies, foot).length > 0);
+        (foot.y >= FLOOR || Query.point(footholds, foot).length > 0);
       const adjacent = stacked.some(unit => {
         const dx = Math.abs(x - unit.body.position.x);
         return dx >= SIZE - 1.5 && dx < SIZE + 3 && Math.abs(y - unit.body.position.y) < SIZE * 0.82;
       });
       if (grounded) climber.boostAvailable = false;
-      if (grounded && !landing && Math.abs(x - edge) < 30 && tick - climber.lastJump >= settings.recovery) {
+      const nearStep = grounded && obstacles.some(({ left, width, height, clearance }) => {
+        const distance = side < 0 ? left - x : x - (left + width);
+        return clearance === 0 && distance >= 0 && distance < SIZE * 1.5 && foot.y > FLOOR - height + 3;
+      });
+      if (grounded && (nearStep || (!landing && Math.abs(x - edge) < 30)) && tick - climber.lastJump >= settings.recovery) {
         Body.setVelocity(body, { x: body.velocity.x, y: -settings.jump });
         climber.lastJump = tick;
         climber.boostAvailable = true;

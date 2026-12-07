@@ -30,7 +30,7 @@
   const errors = metric('[data-error]');
   const roundLabels = metric('[data-round]');
 
-  function draw(ctx, squares, goal, color) {
+  function draw(ctx, squares, goal, color, obstacles = []) {
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.fillStyle = '#101820';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -76,6 +76,13 @@
     ctx.fillStyle = color;
     ctx.fillText('META ' + goal, WIDTH - 64, yGoal - 8);
 
+    for (const { left, width, height, clearance } of obstacles) {
+      const top = FLOOR - clearance - height;
+      ctx.fillStyle = '#685a81';
+      ctx.fillRect(left, top, width, height);
+      ctx.fillStyle = '#dac3fb';
+      ctx.fillRect(left, top, width, 2);
+    }
     for (const [x, y, active, stacked] of squares) {
       ctx.globalAlpha = active || stacked ? 1 : 0.62;
       ctx.fillStyle = color;
@@ -290,7 +297,6 @@
     cancelAnimationFrame(testAnimation);
     const goal = goalValue();
     const profiles = learned;
-    const offsets = [1013, 2027, 3041, 4051, 5059];
     testButton.disabled = true;
     const panel = select('evaluation');
     const rows = select('test-rows');
@@ -314,12 +320,13 @@
         winner = 'Equipo ' + teams[team];
       }
       const row = rows.insertRow();
-      [rows.rows.length, format(a), format(b), winner].forEach(value => { row.insertCell().textContent = value; });
+      [TEST_ARENAS[scenario].name, format(a), format(b), winner].forEach(value => { row.insertCell().textContent = value; });
     }
 
     function playScenario() {
-      const arenas = profiles.map(profile => createArena(profile, SEED ^ offsets[scenario], goal));
-      select('test-scenario').textContent = 'Escenario ' + (scenario + 1) + ' de ' + offsets.length;
+      const { name, seedOffset, obstacles } = TEST_ARENAS[scenario];
+      const arenas = profiles.map(profile => createArena(profile, SEED ^ seedOffset, goal, obstacles));
+      select('test-scenario').textContent = 'Escenario ' + (scenario + 1) + ' de ' + TEST_ARENAS.length + ' · ' + name;
       let tick = 0;
       let elapsedTicks = 0;
       let previousTime;
@@ -334,7 +341,7 @@
         }
         const scores = arenas.map(arena => arena.result());
         arenas.forEach((arena, team) => {
-          draw(testCanvases[team], arena.frame(), goal, colors[team]);
+          draw(testCanvases[team], arena.frame(), goal, colors[team], obstacles);
           testHeights[team].textContent = 'Altura ' + format(scores[team].height);
         });
         if (tick < STEPS) {
@@ -343,7 +350,7 @@
         }
         recordResult(scores.map(score => Math.abs(score.error)));
         scenario++;
-        if (scenario < offsets.length) {
+        if (scenario < TEST_ARENAS.length) {
           testAnimation = requestAnimationFrame(playScenario);
           return;
         }
