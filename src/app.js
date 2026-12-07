@@ -20,9 +20,12 @@
   let worker = null;
   let animation = 0;
   let learned = null;
+  let testAnimation = 0;
 
-  const canvases = [...document.querySelectorAll('canvas')].map(canvas => canvas.getContext('2d'));
+  const canvases = [...document.querySelectorAll('[data-canvas]')].map(canvas => canvas.getContext('2d'));
   const metric = selector => [...document.querySelectorAll(selector)];
+  const testCanvases = metric('[data-test-arena]').map(canvas => canvas.getContext('2d'));
+  const testHeights = metric('[data-test-height]');
   const heights = metric('[data-height]');
   const errors = metric('[data-error]');
   const roundLabels = metric('[data-round]');
@@ -103,6 +106,8 @@
   }
 
   function invalidate() {
+    cancelAnimationFrame(testAnimation);
+    testAnimation = 0;
     learned = null;
     history.length = 0;
     select('history').hidden = true;
@@ -282,14 +287,11 @@
 
   function testTeams() {
     if (!learned || worker) return;
-    if (!startWorker(({ data: { profiles, goal, seed } }) => {
-      // Fixed, disjoint from the two training seeds and the replay seed.
-      for (const offset of [1013, 2027, 3041, 4051, 5059]) {
-        const errors = profiles.map(profile => Math.abs(episode(profile, seed ^ offset, goal).error));
-        postMessage(errors);
-      }
-    })) return;
-    updateControls();
+    cancelAnimationFrame(testAnimation);
+    const goal = goalValue();
+    const profiles = learned;
+    const offsets = [1013, 2027, 3041, 4051, 5059];
+    testButton.disabled = true;
     const panel = select('evaluation');
     const rows = select('test-rows');
     const summary = select('test-summary');
@@ -300,16 +302,8 @@
     const totals = [0, 0];
     const wins = [0, 0];
     let ties = 0;
-    function finishTest() {
-      worker.terminate();
-      worker = null;
-      updateControls();
-    }
-    worker.onerror = () => {
-      finishTest();
-      summary.textContent = 'La prueba se interrumpió. Puedes volver a iniciarla.';
-    };
-    worker.onmessage = ({ data: errors }) => {
+    let scenario = 0;
+    function recordResult(errors) {
       errors.forEach((error, team) => { totals[team] += error; });
       const [a, b] = errors;
       let winner = 'Empate';
@@ -321,13 +315,47 @@
       }
       const row = rows.insertRow();
       [rows.rows.length, format(a), format(b), winner].forEach(value => { row.insertCell().textContent = value; });
-      if (rows.rows.length === 5) {
-        finishTest();
-        summary.textContent = 'Error medio en bloques: A ' + format(totals[0] / 5) + ' · B ' + format(totals[1] / 5) +
-          '. Victorias: A ' + wins[0] + ' · B ' + wins[1] + '. Empates: ' + ties + '.';
+    }
+
+    function playScenario() {
+      const arenas = profiles.map(profile => createArena(profile, SEED ^ offsets[scenario], goal));
+      select('test-scenario').textContent = 'Escenario ' + (scenario + 1) + ' de ' + offsets.length;
+      let tick = 0;
+      let elapsedTicks = 0;
+      let previousTime;
+      function frame(now) {
+        // Limit catch-up after an inactive tab so the viewer sees each scenario.
+        elapsedTicks += Math.min(now - (previousTime ?? now), 100) * HZ * 2 / 1000;
+        previousTime = now;
+        const target = Math.min(STEPS, Math.floor(elapsedTicks));
+        while (tick < target) {
+          for (const arena of arenas) arena.step();
+          tick++;
+        }
+        const scores = arenas.map(arena => arena.result());
+        arenas.forEach((arena, team) => {
+          draw(testCanvases[team], arena.frame(), goal, colors[team]);
+          testHeights[team].textContent = 'Altura ' + format(scores[team].height);
+        });
+        if (tick < STEPS) {
+          testAnimation = requestAnimationFrame(frame);
+          return;
+        }
+        recordResult(scores.map(score => Math.abs(score.error)));
+        scenario++;
+        if (scenario < offsets.length) {
+          testAnimation = requestAnimationFrame(playScenario);
+          return;
+        }
+        testAnimation = 0;
+        testButton.disabled = false;
+        summary.textContent = 'Error medio en bloques: A ' + format(totals[0] / scenario) +
+          ' · B ' + format(totals[1] / scenario) + '. Victorias: A ' + wins[0] +
+          ' · B ' + wins[1] + '. Empates: ' + ties + '.';
       }
-    };
-    worker.postMessage({ profiles: learned, goal: goalValue(), seed: SEED });
+      testAnimation = requestAnimationFrame(frame);
+    }
+    playScenario();
   }
 
   function startTraining() {

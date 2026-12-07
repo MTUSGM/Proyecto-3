@@ -76,6 +76,17 @@
     <section class="config" id="evaluation" hidden>
       <h2>Prueba en cinco escenarios nuevos</h2>
       <p>Ambos equipos parten de las mismas posiciones en cada escenario. Gana el que termine más cerca de la meta.</p>
+      <h3 id="test-scenario" aria-live="polite"></h3>
+      <div class="board" aria-label="Animaciones de la prueba">
+        <article class="arena cyan">
+          <header><h2>Equipo A</h2><span data-test-height></span></header>
+          <canvas width="880" height="692" data-test-arena role="img" aria-label="Torre del equipo A en la prueba"></canvas>
+        </article>
+        <article class="arena orange">
+          <header><h2>Equipo B</h2><span data-test-height></span></header>
+          <canvas width="880" height="692" data-test-arena role="img" aria-label="Torre del equipo B en la prueba"></canvas>
+        </article>
+      </div>
       <table aria-label="Distancia final a la meta en bloques">
         <thead><tr><th>Escenario</th><th>Error A</th><th>Error B</th><th>Ganador</th></tr></thead>
         <tbody id="test-rows"></tbody>
